@@ -1,0 +1,61 @@
+{
+  "device": {
+    "vid": 2821,
+    "pid": 6818,
+    "width": 320,
+    "height": 240,
+    "target_fps": 20,
+    "brightness": 100,
+    "orientation": 0
+  },
+  "burn_in_protection": {
+    "enabled": true,
+    "max_shift_px": 1,
+    "interval_seconds": 45.0
+  },
+  "weather": {
+    "city": "",
+    "units": "C",
+    "refresh_seconds": 300
+  },
+  "ai_usage": {
+    "agy_cli_path": "",
+    "codex_sessions_dir": "",
+    "refresh_seconds": 45
+  },
+  "pc_stats": {
+    "refresh_seconds": 2.5,
+    "history_len": 60
+  },
+  "media": {
+    "auto_switch_on_play": true,
+    "smooth_seek": true,
+    "priority_apps": ["spotify", "applemusic", "tidal", "audible", "libby", "pocketcasts", "vlc", "mpv"],
+    "ignore_apps": [],
+    "ignore_browser_short_clips_seconds": 45.0,
+    "auto_hide_paused_seconds": 15.0
+  },
+  "spotify": {
+    "client_id": "",
+    "redirect_uri": "http://127.0.0.1:8765/callback",
+    "poll_seconds": 6.0
+  },
+  "hotkeys": {
+    "modifier": "ctrl+alt",
+    "next_page": "right",
+    "prev_page": "left",
+    "sub_up": "up",
+    "sub_down": "down",
+    "action": "space",
+    "page_1": "1",
+    "page_2": "2",
+    "page_3": "3",
+    "page_4": "4",
+    "media_prev": ",",
+    "media_next": ".",
+    "brightness_down": "[",
+    "brightness_up": "]",
+    "rotate": "r",
+    "quit": "q"
+  }
+}

@@ -1,0 +1,17 @@
+# Local config & cached credentials/logs
+config.json
+cache/
+*.log
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local test renders & OS files
+samples*/
+.DS_Store
+Thumbs.db

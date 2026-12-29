@@ -1,0 +1,2 @@
+@echo off
+powershell.exe -NoProfile -NonInteractive -Command "$procs = Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'python.exe' -or $_.Name -eq 'pythonw.exe') -and ($_.CommandLine -like '*run_background.pyw*' -or $_.CommandLine -like '*-m ryujin_dash*') }; if ($procs) { foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue; Write-Host ('Stopped Ryujin dashboard PID ' + $p.ProcessId) } } else { Write-Host 'No running Ryujin dashboard process found.' }"

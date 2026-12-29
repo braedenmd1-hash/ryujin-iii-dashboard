@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ROG Ryujin III — Audio Player &amp; AIO LCD Dashboard</title>
+  <meta name="description" content="Audio-reactive Samsung One UI-inspired media player and 4-page hardware dashboard for ASUS ROG Ryujin III 240/360 AIO LCD screens on Windows. Zero Armoury Crate.">
+  <style>
+    :root {
+      --bg: #08090c;
+      --surface: #0f1116;
+      --surface-2: #141820;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --dim: #667085;
+      --blue: #4f86ff;
+      --gold: #eab340;
+      --crimson: #e03c52;
+      --green: #38c172;
+      --radius: 16px;
+      --max: 1120px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background:
+        radial-gradient(900px 420px at 50% -100px, rgba(58, 106, 232, 0.22), transparent 65%),
+        radial-gradient(640px 360px at 85% 60px, rgba(224, 168, 46, 0.10), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 9, 12, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 62px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--blue), var(--gold));
+      box-shadow: 0 0 12px rgba(79, 134, 255, 0.65);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+
+    .hero {
+      padding: 64px 0 48px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(34px, 4.6vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+    }
+    .hero p.lead {
+      margin: 0 0 28px;
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 520px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--border-strong);
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary {
+      background: #f3f5f8;
+      color: #090b10;
+      border-color: #f3f5f8;
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+    .btn-secondary:hover { border-color: rgba(255, 255, 255, 0.30); }
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--dim);
+    }
+    .meta-pills span {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    /* Realistic matte 3.5" Ryujin III LCD bezel */
+    .cooler-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .cooler-bezel {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      padding: 22px;
+      border-radius: 30px;
+      background: linear-gradient(155deg, #21252d 0%, #101216 55%, #090a0d 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 34px 80px rgba(0, 0, 0, 0.72),
+        0 0 60px rgba(64, 112, 232, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        inset 0 -2px 6px rgba(0, 0, 0, 0.75);
+    }
+    .cooler-screen {
+      overflow: hidden;
+      border-radius: 10px;
+      background: #000;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6);
+      aspect-ratio: 4 / 3;
+    }
+    .cooler-screen img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      image-rendering: auto;
+    }
+    .cooler-brand {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      padding: 0 4px;
+      font-size: 10.5px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.42);
+    }
+    .cooler-caption {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: var(--dim);
+      text-align: center;
+    }
+
+    section {
+      padding: 58px 0;
+      border-top: 1px solid var(--border);
+    }
+    .section-kicker {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--blue);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3vw, 34px);
+      letter-spacing: -0.02em;
+    }
+    .section-sub {
+      margin: 0 0 32px;
+      color: var(--muted);
+      max-width: 660px;
+      font-size: 15.5px;
+    }
+
+    .showcase-frame {
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: #0c0e12;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.50);
+    }
+    .showcase-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .showcase-frame.narrow {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 28px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-top: 24px;
+    }
+    .card {
+      padding: 22px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 15.5px;
+      letter-spacing: -0.01em;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13.8px;
+      color: var(--muted);
+    }
+
+    .kbd-table {
+      width: 100%;
+      border-collapse: collapse;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 14px;
+    }
+    .kbd-table th, .kbd-table td {
+      text-align: left;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+    .kbd-table tr:last-child td { border-bottom: 0; }
+    .kbd-table th {
+      font-size: 11.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--dim);
+      background: var(--surface-2);
+    }
+    kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #1b2029;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 12px;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .safety-box {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 20px;
+    }
+    .badge-safe {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--green);
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 193, 114, 0.35);
+      background: rgba(56, 193, 114, 0.10);
+      margin-bottom: 10px;
+    }
+
+    pre.code {
+      margin: 0;
+      padding: 22px 24px;
+      border-radius: 14px;
+      background: #0b0d11;
+      border: 1px solid var(--border-strong);
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: #dbe3ee;
+    }
+    .code .c { color: #6c7890; }
+
+    footer {
+      padding: 38px 0 46px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--dim);
+    }
+    .foot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .foot-row a { color: var(--muted); }
+    .foot-row a:hover { color: var(--text); }
+
+    @media (max-width: 900px) {
+      .hero, .safety-box { grid-template-columns: 1fr; }
+      .grid-3 { grid-template-columns: 1fr 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 620px) {
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+      .hero { padding-top: 38px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top"><span class="brand-dot"></span>Ryujin III Dashboard</a>
+      <nav class="nav-links">
+        <a href="#audio-player">Audio Player</a>
+        <a href="#aio-pages">4-Page Suite</a>
+        <a href="#controls">Controls</a>
+        <a href="#safety">Safety</a>
+        <a href="#quickstart">Quick Start</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="wrap hero">
+      <div>
+        <div class="eyebrow">Open Source &middot; Windows 10/11 &middot; Zero Armoury Crate</div>
+        <h1>A real audio-reactive player on your ROG Ryujin III.</h1>
+        <p class="lead">
+          Samsung One UI&ndash;inspired layered silk waveform driven by live 40&nbsp;Hz WASAPI loopback audio,
+          paired with a clean 4-page matte AIO dashboard for system stats, weather, and AI usage.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/braedenmd1-hash/ryujin-iii-dashboard">View on GitHub</a>
+          <a class="btn btn-secondary" href="#quickstart">Quick Start Guide</a>
+        </div>
+        <div class="meta-pills">
+          <span>320&times;240 IPS @ 20 FPS</span>
+          <span>VID 0x0B05 &middot; PID 0x1AA2</span>
+          <span>Python 3.10+</span>
+          <span>MIT License</span>
+        </div>
+      </div>
+
+      <div class="cooler-wrap">
+        <div class="cooler-bezel">
+          <div class="cooler-screen">
+            <img src="assets/audio_player_wave.gif" alt="Live animated ROG Ryujin III audio-reactive silk waveform progress bar">
+          </div>
+          <div class="cooler-brand">
+            <span>ROG Ryujin III</span>
+            <span>3.5&Prime; IPS LCD</span>
+          </div>
+        </div>
+        <p class="cooler-caption">Actual frame-by-frame output from the Python Pillow renderer (~1 ms/frame).</p>
+      </div>
+    </div>
+
+    <section id="audio-player">
+      <div class="wrap">
+        <div class="section-kicker">Audio Player</div>
+        <h2>Background-matched color harmonies &amp; live beat physics.</h2>
+        <p class="section-sub">
+          Every cover and video thumbnail is cropped to the visible 4:3 backdrop window, stripping letterbox bars and tiny corner badges so the wave and pointer naturally belong to what&rsquo;s playing.
+        </p>
+        <div class="showcase-frame">
+          <img src="assets/hero_showcase.png" alt="Six color harmonies on the ROG Ryujin III audio player: Crimson, Orchid, Blue and Gold, Warm Sepia, Pure B&W Platinum, and Deep Teal">
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <h3>Multi-Plane Silk Depth</h3>
+            <p>Deep jewel-tinted rear silhouettes, crisp interlocking foreground crests, a flanking main-beat wing, and a bright nested white root core.</p>
+          </div>
+          <div class="card">
+            <h3>4-Voice Beat Tracking</h3>
+            <p>Kick, lead vocal/pitch, snare, and high-pitch shimmer each drive their own damped spring with fast-beat recovery and tempo consensus.</p>
+          </div>
+          <div class="card">
+            <h3>35+ Curated Combos</h3>
+            <p>Supports true dual-tone covers up to 180&deg; (Blue + Gold), platinum silver for B&amp;W, warm champagne for sepia, and 8 harmonic hue families.</p>
+          </div>
+          <div class="card">
+            <h3>White-Noise Immune</h3>
+            <p>12-band Wiener spectral flatness keeps the bar calm during steady white/pink noise, while peak-hold damping stops center bounce between beats.</p>
+          </div>
+          <div class="card">
+            <h3>Universal Windows SMTC</h3>
+            <p>Works across Spotify, YouTube, Apple Music, Audiobooks/Podcasts, Video, and Live streams with auto-switch, lyrics, and 12-band spectrum views.</p>
+          </div>
+          <div class="card">
+            <h3>Tactile Feedback</h3>
+            <p>Continuous circular title marquee, smooth seek slide, track-end taper, and crisp post-transition button ripples on media-key presses.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="aio-pages">
+      <div class="wrap">
+        <div class="section-kicker">4-Page AIO Suite</div>
+        <h2>More than a media player when nothing&rsquo;s playing.</h2>
+        <p class="section-sub">
+          Automatically displays Now Playing while audio plays, and switches cleanly between System Stats, Weather, and AI Quota with matte watchmaker typography built for a low-refresh 3.5&Prime; LCD.
+        </p>
+        <div class="showcase-frame narrow">
+          <img src="assets/dashboard_pages.png" alt="All four dashboard pages: Now Playing, System Stats, Weather, and AI Quota">
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>System Stats &amp; AIO Telemetry</h3>
+            <p>Live CPU/GPU power draw, temperatures (including hotspot), total system draw, Ryujin III liquid temp, pump RPM, and VRM fan RPM across Overview, Thermals, and Power sub-views.</p>
+          </div>
+          <div class="card">
+            <h3>Weather &amp; AI Usage</h3>
+            <p>Open-Meteo weather (<code>FEELS | WIND | RAIN | UV</code>, hourly curve, 4-day range) alongside ChatGPT/Codex and Gemini/Antigravity quota windows with combined daily token totals.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="controls">
+      <div class="wrap">
+        <div class="section-kicker">Keyboard &amp; Tray</div>
+        <h2>Global hotkeys anywhere in Windows.</h2>
+        <p class="section-sub">
+          Plus a zero-dependency Win32 system tray icon for quick page jumps, media controls, brightness steps, and live toggles.
+        </p>
+        <table class="kbd-table">
+          <thead>
+            <tr>
+              <th>Shortcut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd></td><td>Switch pages (Weather, AI Usage, PC Stats, Now Playing)</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Cycle sub-views (e.g. Player &middot; Lyrics &middot; Audio)</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd></td><td>Play / Pause on Now Playing, or refresh active page</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>,</kbd> / <kbd>.</kbd></td><td>Previous / Next media track</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>1</kbd>&ndash;<kbd>4</kbd></td><td>Jump directly to page 1&ndash;4</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>[</kbd> / <kbd>]</kbd></td><td>LCD brightness down / up (10% steps)</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd></td><td>Rotate display (0&deg; / 90&deg; / 180&deg; / 270&deg;)</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Q</kbd></td><td>Quit dashboard cleanly</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="safety">
+      <div class="wrap">
+        <div class="section-kicker">Compatibility &amp; Safety</div>
+        <h2>Display-only USB control.</h2>
+        <div class="safety-box">
+          <div class="card">
+            <span class="badge-safe">FanControl Safe</span>
+            <h3>Never overrides pump or fan curves</h3>
+            <p>
+              The driver only streams <code>320&times;240</code> BGR888 LCD frames and reads passive liquid/pump/VRM telemetry. It never sends <code>EC 1A</code> fan-control commands, so your BIOS curves and tools like FanControl stay completely untouched.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Burn-in Protection Built In</h3>
+            <p>
+              A subtle, zero-mean 1&nbsp;px pixel orbit shifts frames every 45 seconds using edge-pixel replication so static layouts stay protected without visible dark border seams.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="wrap">
+        <div class="section-kicker">Quick Start</div>
+        <h2>Up and running in five lines.</h2>
+        <p class="section-sub">
+          Requires Windows 10/11 and Python 3.10+. You can preview the entire dashboard on your monitor before connecting to the cooler.
+        </p>
+        <pre class="code"><span class="c"># 1. Clone the repo</span>
+git clone https://github.com/braedenmd1-hash/ryujin-iii-dashboard.git
+cd ryujin-iii-dashboard
+
+<span class="c"># 2. Install dependencies</span>
+py -3 -m pip install -r requirements.txt
+
+<span class="c"># 3. Copy the example config</span>
+copy config.example.json config.json
+
+<span class="c"># 4. Preview on desktop (no cooler needed)</span>
+.\Start-RyujinDashboard-Preview.bat
+
+<span class="c"># 5. Launch live on your ROG Ryujin III (or run .\Install-Autostart.bat)</span>
+.\Start-RyujinDashboard.bat</pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-row">
+      <span>MIT License &copy; 2026 braedenmd1-hash</span>
+      <span><a href="https://github.com/braedenmd1-hash/ryujin-iii-dashboard">github.com/braedenmd1-hash/ryujin-iii-dashboard</a></span>
+    </div>
+  </footer>
+</body>
+</html>
