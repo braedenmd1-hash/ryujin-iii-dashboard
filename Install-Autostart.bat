@@ -10,5 +10,5 @@ if not defined PYW (
     pause
     exit /b 1
 )
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$action = New-ScheduledTaskAction -Execute '%PYW%' -Argument '\"%ROOT%\run_background.pyw\"' -WorkingDirectory '%ROOT%'; $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME; $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1); Register-ScheduledTask -TaskName 'RyujinIIIDashboard' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null; Write-Host 'Installed Scheduled Task RyujinIIIDashboard.'"
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$action = New-ScheduledTaskAction -Execute '%PYW%' -Argument '\"%ROOT%\run_background.pyw\"' -WorkingDirectory '%ROOT%'; $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME; $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1); Register-ScheduledTask -TaskName 'RyujinAudioPlayer' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null; Write-Host 'Installed Scheduled Task RyujinAudioPlayer.'"
 pause

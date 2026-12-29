@@ -21,8 +21,6 @@ from PIL import Image, ImageOps
 
 from ryujin_dash.models import MediaData
 from ryujin_dash.providers.lyrics import LyricsProvider
-from ryujin_dash.providers.shelf_store import ShelfStore
-from ryujin_dash.providers.spotify_queue import DEFAULT_REDIRECT_URI, SpotifyQueueProvider
 
 log = logging.getLogger("ryujin_dash.media")
 
@@ -483,8 +481,7 @@ def _send_media_key(vk: int) -> None:
 class MediaProvider:
     """Live SMTC media metadata/cover art + WASAPI loopback FFT + endpoint volume."""
 
-    def __init__(self, poll_seconds: float = 0.5, spotify_cfg: dict | None = None,
-                 media_cfg: dict | None = None) -> None:
+    def __init__(self, poll_seconds: float = 0.5, media_cfg: dict | None = None) -> None:
         media_cfg = media_cfg or {}
         self._priority_apps = [str(x).strip().lower() for x in (media_cfg.get("priority_apps") or []) if str(x).strip()]
         self._ignore_apps = [str(x).strip().lower() for x in (media_cfg.get("ignore_apps") or []) if str(x).strip()]
@@ -503,19 +500,6 @@ class MediaProvider:
         self._cached_aspect = 1.0
         self._cached_palette = self._data.palette
         self._lyrics = LyricsProvider()
-        self._shelf = ShelfStore()
-        sp_cfg = spotify_cfg or {}
-        sp_client_id = str(sp_cfg.get("client_id") or "").strip()
-        self._spotify: SpotifyQueueProvider | None = (
-            SpotifyQueueProvider(
-                client_id=sp_client_id,
-                redirect_uri=str(sp_cfg.get("redirect_uri") or DEFAULT_REDIRECT_URI),
-                poll_seconds=float(sp_cfg.get("poll_seconds") or 6.0),
-            )
-            if sp_client_id
-            else None
-        )
-        self._last_spotify_track: tuple[str, str] = ("", "")
         self._default_device_name = self._query_default_device_name()
 
     def _query_default_device_name(self) -> str:
@@ -547,16 +531,6 @@ class MediaProvider:
                 if p_status != "idle":
                     lyrics_status = p_status
                     lyrics_lines = p_lines
-            try:
-                upcoming = (
-                    self._spotify.get_upcoming()
-                    if (self._spotify and d.active and d.source_app == "Spotify")
-                    else None
-                )
-                shelf_albums, shelf_idx = self._shelf.snapshot(upcoming=upcoming)
-            except Exception as exc:
-                log.debug("Shelf snapshot failed: %s", exc)
-                shelf_albums, shelf_idx = [], 0
             return MediaData(
                 active=d.active,
                 is_playing=d.is_playing,
@@ -586,8 +560,6 @@ class MediaProvider:
                 spectrum=list(d.spectrum),
                 lyrics_lines=list(lyrics_lines),
                 lyrics_status=lyrics_status,
-                shelf_albums=shelf_albums,
-                shelf_active_index=shelf_idx,
                 updated_at=d.updated_at,
                 status=d.status,
             )
@@ -600,13 +572,9 @@ class MediaProvider:
         if not self._audio_thread or not self._audio_thread.is_alive():
             self._audio_thread = threading.Thread(target=self._run_wasapi, name="WasapiLoopback", daemon=True)
             self._audio_thread.start()
-        if self._spotify is not None:
-            self._spotify.start()
 
     def stop(self) -> None:
         self._stop.set()
-        if self._spotify is not None:
-            self._spotify.stop()
         self._kill_bridge()
         if self._smtc_thread:
             self._smtc_thread.join(timeout=2.0)
@@ -752,10 +720,6 @@ class MediaProvider:
                     raw = base64.b64decode(b64)
                 except Exception:
                     raw = b""
-            if not raw and (title or album):
-                found = self._shelf.lookup_art(title, artist, album)
-                if found is not None:
-                    raw, cached_hash = found
             if raw:
                 new_hash = cached_hash or hashlib.md5(raw).hexdigest()[:12]
                 if new_hash != self._cached_art_hash or key_changed or not getattr(self, "_cached_palette", None):
@@ -796,27 +760,6 @@ class MediaProvider:
         if self._should_ignore_session(app_id, app_name, dur_s, is_live):
             active = is_playing = False
             pb_status = "Closed"
-        if self._spotify is not None:
-            is_spotify = active and app_name == "Spotify"
-            self._spotify.set_spotify_active(is_spotify)
-            if is_spotify:
-                cur_key = (title, artist)
-                if cur_key != self._last_spotify_track:
-                    self._last_spotify_track = cur_key
-                    self._spotify.trigger_refresh()
-            else:
-                self._last_spotify_track = ("", "")
-        if active and title:
-            try:
-                self._shelf.record(
-                    title=title,
-                    artist=artist,
-                    album=album,
-                    art_bytes=self._cached_art_bytes,
-                    art_hash=self._cached_art_hash,
-                )
-            except Exception as exc:
-                log.debug("Shelf record failed: %s", exc)
         if active and kind == "music" and title:
             l_status, l_lines = self._lyrics.request(artist, title, album, dur_s)
         else:

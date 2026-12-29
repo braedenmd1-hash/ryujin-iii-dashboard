@@ -13,7 +13,7 @@ from pathlib import Path
 
 log = logging.getLogger("ryujin_dash.tray")
 ROOT = Path(__file__).resolve().parents[3]
-TITLE = "ROG Ryujin III Dashboard"
+TITLE = "Ryujin Audio Player"
 WM_NULL, WM_CLOSE, WM_CANCELMODE, WM_CONTEXTMENU = 0, 0x10, 0x1F, 0x7B
 WM_LBUTTONUP, WM_RBUTTONUP, WM_TRAY = 0x202, 0x205, 0x8001
 NIM_ADD, NIM_DELETE = 0, 2
@@ -264,8 +264,8 @@ class TrayIcon:
 
         try:
             _append(menu, MF_GRAYED, 0, TITLE)
-            for index, title in enumerate(("Weather", "AI Usage", "PC Stats", "Now Playing")):
-                item(title, f"goto_{index}", status.get("page_index") == index)
+            for index, title in enumerate(("Player", "Lyrics", "Audio Spectrum")):
+                item(title, f"goto_{index}", status.get("sub_view") == index)
             _append(menu, MF_SEPARATOR, 0, None)
             item("Play / Pause", "media_play_pause")
             item("Next Track", "media_next")
@@ -273,12 +273,12 @@ class TrayIcon:
             _append(menu, MF_SEPARATOR, 0, None)
             item("Brightness +10%", "brightness_up")
             item("Brightness -10%", "brightness_down")
-            item("Auto-Switch on Play", "toggle_auto_switch", status.get("auto_switch_on_play"))
+            item("Rotate 90°", "rotate")
             item("Smooth Seek Slide", "toggle_smooth_seek", status.get("smooth_seek"))
             item("Burn-In Pixel Shift", "toggle_burn_in", status.get("burn_in_enabled"))
             _append(menu, MF_SEPARATOR, 0, None)
             item("Open config.json", ROOT / "config.json")
-            item("Open Log", ROOT / "cache" / "ryujin_dashboard.log")
+            item("Open Log", ROOT / "cache" / "ryujin_audio_player.log")
             item("Quit", "quit")
             pt = wt.POINT()
             _checked(_cursor(ct.byref(pt)), "GetCursorPos")

@@ -1,4 +1,4 @@
-"""Module entry point: C:\\Python314\\python.exe -m ryujin_dash"""
+"""Module entry point: python -m ryujin_dash"""
 
 from __future__ import annotations
 
