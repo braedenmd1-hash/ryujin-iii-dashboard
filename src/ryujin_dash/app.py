@@ -121,7 +121,7 @@ class _PreviewWindow:
             return
 
         root = tk.Tk()
-        root.title("Ryujin Audio Player — Preview (←/→ View · Space Play/Pause · 1-3 Jump · [ ] Bright · R Rotate · Q Quit)")
+        root.title("Ryujin Audio Player — Preview (Space Play/Pause · [ ] Bright · R Rotate · Q Quit)")
         root.configure(bg="#05070e")
         root.resizable(False, False)
         w, h = SCREEN_W * self.scale, SCREEN_H * self.scale
@@ -129,7 +129,7 @@ class _PreviewWindow:
         label.pack(padx=6, pady=6)
         hint = tk.Label(
             root,
-            text="Keys: ←/→ View  •  Space Play/Pause  •  ,/. Track  •  1-3 Player/Lyrics/Audio  •  [ ] Bright  •  R Rotate  •  Q Quit",
+            text="Keys: Space Play/Pause  •  ,/. Track  •  [ ] Bright  •  R Rotate  •  Q Quit",
             fg="#94a3b8",
             bg="#05070e",
             font=("Segoe UI", 9),
@@ -148,6 +148,7 @@ class _PreviewWindow:
             root.destroy()
 
         root.bind("<KeyPress>", _on_key)
+        root.bind("<MouseWheel>", lambda e: self.event_queue.put_nowait("sub_up" if e.delta > 0 else "sub_down"))
         root.protocol("WM_DELETE_WINDOW", _on_close)
 
         def _tick():
@@ -237,12 +238,20 @@ class RyujinAudioPlayerApp:
             event_queue=self.event_queue,
         )
 
-        self.media_provider = MediaProvider(poll_seconds=0.5, media_cfg=m_cfg)
+        self.media_provider = MediaProvider(media_cfg=m_cfg, events=self.event_queue)
         self.now_playing_page = NowPlayingPage()
+        self.player_only = bool(m_cfg.get("player_only", False))
+        if self.player_only:
+            self.now_playing_page.sub_view_count = 1
+            self.now_playing_page.sub_view_names = ["PLAYER"]
         self.now_playing_page.smooth_seek = bool(m_cfg.get("smooth_seek", True))
         self.accent_color = VIEW_ACCENTS[0]
 
         self.compositor = TransitionCompositor(SCREEN_W, SCREEN_H)
+        if self.player_only:
+            hk_cfg = dict(hk_cfg)
+            for key in ("next_page", "prev_page", "sub_up", "sub_down", "page_1", "page_2", "page_3", "page_4"):
+                hk_cfg[key] = ""
         self.keyboard = GlobalKeyboardListener(self.event_queue, hk_cfg)
         if enable_tray is None:
             enable_tray = not no_device
@@ -254,7 +263,10 @@ class RyujinAudioPlayerApp:
 
     def _tray_status(self) -> dict:
         return {
+            "player_only": self.player_only,
             "sub_view": self.now_playing_page.interaction.sub_view % self.now_playing_page.sub_view_count,
+            "is_shuffle": self._state.media.is_shuffle,
+            "shuffle_enabled": self._state.media.shuffle_enabled,
             "smooth_seek": self.now_playing_page.smooth_seek,
             "burn_in_enabled": self.burn_in_enabled,
         }
@@ -282,6 +294,8 @@ class RyujinAudioPlayerApp:
         return shifted
 
     def _set_view(self, new_view: int, now_t: float) -> None:
+        if self.player_only:
+            return
         new_view %= self.now_playing_page.sub_view_count
         self.now_playing_page.interaction.sub_view = new_view
         self.compositor.show_toast(
@@ -291,7 +305,9 @@ class RyujinAudioPlayerApp:
 
     def _handle_action(self, action: str, now_t: float) -> None:
         cur = self.now_playing_page.interaction.sub_view % self.now_playing_page.sub_view_count
-        if action in ("next_page", "sub_down"):
+        if action.startswith("spotify_press_"):
+            self.now_playing_page.trigger_button_feedback(action.removeprefix("spotify_press_"))
+        elif action in ("next_page", "sub_down"):
             self._set_view(cur + 1, now_t)
         elif action in ("prev_page", "sub_up"):
             self._set_view(cur - 1, now_t)
@@ -319,6 +335,14 @@ class RyujinAudioPlayerApp:
             self.now_playing_page.trigger_button_feedback("play_pause")
             self.media_provider.toggle_play_pause()
             self.compositor.show_toast("PLAY / PAUSE", accent_color=self.accent_color, duration=0.9, now_t=now_t)
+        elif action == "media_toggle_shuffle":
+            log.info("Action: %s", action)
+            if self._state.media.shuffle_enabled:
+                self.now_playing_page.trigger_button_feedback("shuffle")
+                self.media_provider.toggle_shuffle()
+                self.compositor.show_toast("SHUFFLE", accent_color=self.accent_color, duration=0.9, now_t=now_t)
+            else:
+                self.compositor.show_toast("NO SHUFFLE", accent_color=(148, 163, 184), duration=0.9, now_t=now_t)
         elif action == "toggle_smooth_seek":
             self.now_playing_page.smooth_seek = enabled = not self.now_playing_page.smooth_seek
             self.compositor.show_toast(

@@ -26,7 +26,13 @@ SIZE = SCREEN_W, SCREEN_H
 LEFT, RIGHT = 22, SCREEN_W - 22
 TITLE_X = LEFT + 24
 TITLE_W = RIGHT - TITLE_X - 8
-BUTTONS = {"previous": (101, 21), "center": (160, 23), "next": (219, 21)}
+BUTTONS = {
+    "shuffle": (45, 20),
+    "previous": (101, 21),
+    "center": (160, 23),
+    "next": (219, 21),
+    "like": (275, 20),
+}
 RAIL_Y, TIME_Y, CONTROL_Y = 116, 140, 190
 PLAYER, LYRICS, AUDIO = range(3)
 WHITE = (255, 255, 255)
@@ -417,6 +423,16 @@ def _icon(name):
         d.ellipse((5, 5, 90, 90), outline=255, width=8)
         d.rounded_rectangle((24, 44, 71, 51), 4, 255)
         d.rounded_rectangle((44, 24, 51, 71), 4, 255)
+    elif name == "liked_disc":
+        d.ellipse((5, 5, 90, 90), fill=255)
+    elif name == "liked_check":
+        d.line(((26, 51), (42, 67), (70, 33)), 255, 10, joint="curve")
+        for cx, cy in ((26, 51), (42, 67), (70, 33)):
+            d.ellipse((cx - 5, cy - 5, cx + 5, cy + 5), fill=255)
+    elif name == "shuffle_dot":
+        dm = Image.new("L", (24, 24))
+        ImageDraw.Draw(dm).ellipse((4, 4, 19, 19), fill=255)
+        return dm.resize((6, 6), Image.Resampling.LANCZOS)
     elif name == "shuffle":
         for y, points in ((72, [(6, 23), (17, 23), (25, 26), (34, 36)]),
                           (23, [(6, 72), (17, 72), (25, 69), (32, 63),
@@ -538,11 +554,51 @@ def _player(raw, accent, device, title, badge, playing, draw_title=True):
     if draw_title:
         _label(image, x + 24, 71, title, font, shadow=True)
 
-    icons = ("shuffle", "previous", "pause" if playing else "play", "next", "plus")
-    for x, name in zip((45, 101, 160, 219, 275), icons):
+    icons = ("previous", "pause" if playing else "play", "next")
+    for x, name in zip((101, 160, 219), icons):
         icon = _icon(name)
         _stamp(image, icon, x - icon.width // 2, CONTROL_Y - icon.height // 2)
     return image
+
+
+def _rel_luma(rgb):
+    def _lin(c):
+        x = c / 255.0
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+    return 0.2126 * _lin(rgb[0]) + 0.7152 * _lin(rgb[1]) + 0.0722 * _lin(rgb[2])
+
+
+def _best_check_ink(bg_rgb):
+    dark = (14, 16, 22)
+    l_bg = _rel_luma(bg_rgb)
+    l_dark = _rel_luma(dark)
+    c_dark = (max(l_bg, l_dark) + 0.05) / (min(l_bg, l_dark) + 0.05)
+    c_white = (1.0 + 0.05) / (l_bg + 0.05)
+    return dark if c_dark >= c_white else WHITE
+
+
+def _side_controls(image, accent, is_shuffle: bool, is_liked: bool):
+    """Draw reactive Shuffle and Like buttons tinted to the active cover accent."""
+    hi = lerp_color(accent, WHITE, 0.18)
+    luma = _rel_luma(hi)
+    if luma < 0.22:
+        hi = lerp_color(hi, WHITE, 0.28)
+
+    shuf_icon = _icon("shuffle")
+    shuf_color = hi if is_shuffle else (174, 180, 192)
+    _stamp(image, shuf_icon, 45 - shuf_icon.width // 2, CONTROL_Y - shuf_icon.height // 2, shuf_color)
+    if is_shuffle:
+        dot = _icon("shuffle_dot")
+        _stamp(image, dot, 45 - dot.width // 2, CONTROL_Y + 15 - dot.height // 2, hi)
+
+    if is_liked:
+        disc = _icon("liked_disc")
+        chk = _icon("liked_check")
+        _stamp(image, disc, 275 - disc.width // 2, CONTROL_Y - disc.height // 2, hi)
+        _stamp(image, chk, 275 - chk.width // 2, CONTROL_Y - chk.height // 2, _best_check_ink(hi))
+    else:
+        plus = _icon("plus")
+        _stamp(image, plus, 275 - plus.width // 2, CONTROL_Y - plus.height // 2, (178, 184, 196))
 
 
 # Sample a compact bell in packet coordinates. Each side can stretch independently
@@ -1002,6 +1058,12 @@ class NowPlayingPage(PageRenderer):
             self._btn_flash_ts = 0.0
         self._last_playing = None
         self._last_title_key = None
+        self._prior_title_key = None
+        self._last_position = 0.0
+        self._slide_direction = 0
+        self._last_shuffle = None
+        self._last_liked = None
+        self._btn_suppress_until: dict[str, float] = {}
         self._display_fraction = None
         self._fraction_vel = 0.0
         self._seek_boost = 0.0
@@ -1018,6 +1080,11 @@ class NowPlayingPage(PageRenderer):
             self._btn_flash_name = button
             self._btn_flash = 1.0
             self._btn_flash_ts = time.monotonic()
+            self._btn_suppress_until[button] = self._btn_flash_ts + 0.6
+            if button in ("previous", "next"):
+                # One skip may also change playback state, title, and position.
+                for key in ("previous", "next", "center"):
+                    self._btn_suppress_until[key] = self._btn_flash_ts + 0.85
 
     def _update_colors(self, target_colors, dt):
         if self._display_colors == target_colors:
@@ -1399,7 +1466,10 @@ class NowPlayingPage(PageRenderer):
 
     def _transition(self, view, track, frame, dt):
         if self._last_frame is not None and (view != self._last_view or track != self._track):
-            self._fade_duration = .22 if view != self._last_view else .30
+            self._slide_direction = 0
+            if view != self._last_view:
+                self._slide_direction = 1 if (view - self._last_view) % self.sub_view_count == 1 else -1
+            self._fade_duration = .20 if self._slide_direction else .16
             self._fade_from = self._last_frame
             self._fade_t = 0
         self._last_view, self._track = view, track
@@ -1409,7 +1479,14 @@ class NowPlayingPage(PageRenderer):
                 self._fade_from = None
             else:
                 alpha = ease_out_cubic(self._fade_t / self._fade_duration)
-                frame = Image.blend(self._fade_from, frame, alpha)
+                if self._slide_direction:
+                    dy = self._slide_direction * round(alpha * frame.height)
+                    canvas = Image.new("RGB", frame.size)
+                    canvas.paste(self._fade_from, (0, -dy))
+                    canvas.paste(frame, (0, self._slide_direction * frame.height - dy))
+                    frame = canvas
+                else:
+                    frame = Image.blend(self._fade_from, frame, alpha)
         self._last_frame = frame
         return frame
 
@@ -1473,14 +1550,35 @@ class NowPlayingPage(PageRenderer):
             self._marquee_t = 0.0
         else:
             self._marquee_t += dt
-        # Auto-highlight transport buttons when playback state or track changes via mouse/external app.
-        title_key = (title, artist)
-        if self._last_playing is not None and playing != self._last_playing and self._btn_flash < 0.4:
-            self.trigger_button_feedback("center")
-        elif self._last_title_key is not None and title_key != self._last_title_key and self._btn_flash < 0.4:
-            self.trigger_button_feedback("next")
+        # Auto-highlight transport buttons when playback state, track, shuffle, or like changes.
+        is_shuffle = bool(getattr(media, "is_shuffle", False))
+        is_liked = bool(getattr(media, "is_liked", False))
+        now_m = time.monotonic()
+        title_key = (source, title, artist, _clean(media.album))
+        same_track = self._last_title_key == title_key
+        # Direct presses take precedence over delayed metadata. Never send a
+        # second transport command when Spotify itself handled the click.
+        inferred = None
+        if self._last_title_key is not None and not same_track:
+            inferred = "previous" if title_key == self._prior_title_key else "next"
+            self._prior_title_key = self._last_title_key
+        elif same_track:
+            if playing != self._last_playing:
+                inferred = "center"
+            elif is_shuffle != self._last_shuffle:
+                inferred = "shuffle"
+            elif is_liked != self._last_liked:
+                inferred = "like"
+            elif not live and abs(pos - self._last_position) >= 2.5:
+                inferred = "previous" if pos < self._last_position else "next"
+        if (inferred and now_m >= self._btn_suppress_until.get(inferred, 0.0)
+                and now_m - self._btn_flash_ts > 0.28):
+            self.trigger_button_feedback(inferred)
+        self._last_position = pos
         self._last_playing = playing
         self._last_title_key = title_key
+        self._last_shuffle = is_shuffle
+        self._last_liked = is_liked
         self._update_colors(target_colors, dt)
         self._update_fraction(fraction, changed, live, dt)
         remaining = duration - pos
@@ -1505,6 +1603,7 @@ class NowPlayingPage(PageRenderer):
                 beat_side=(self._side_x, self._side_h, self._side_dir),
             )
             _times(frame, pos, duration, live, playing, rate)
+            _side_controls(frame, self._display_colors[0], is_shuffle, is_liked)
         elif view == LYRICS:
             frame = _backdrop(raw, target_colors[0], LYRICS).copy()
             self._lyrics(frame, media, title, artist, pos, self._display_fraction, live, dt)
@@ -1526,10 +1625,11 @@ class NowPlayingPage(PageRenderer):
                 outline=(*self._display_colors[0], round(165 * f)),
                 width=2,
             )
+            fill_alpha = 52 if self._btn_flash_name in ("like", "shuffle") else 86
             d.ellipse(
                 (x - r, CONTROL_Y - r, x + r - 1, CONTROL_Y + r - 1),
-                fill=(*WHITE, round(95 * f)),
-                outline=(*WHITE, round(245 * f)),
+                fill=(*WHITE, round(fill_alpha * f)),
+                outline=(*WHITE, round(240 * f)),
                 width=2,
             )
         if self._btn_flash_name:

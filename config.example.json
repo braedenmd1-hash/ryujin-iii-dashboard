@@ -22,7 +22,7 @@
   },
   "media": {
     "smooth_seek": true,
-    "priority_apps": ["spotify", "applemusic", "tidal", "audible", "libby", "pocketcasts", "vlc", "mpv"],
+    "priority_apps": [],
     "ignore_apps": [],
     "ignore_browser_short_clips_seconds": 45.0
   },

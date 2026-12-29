@@ -264,12 +264,19 @@ class TrayIcon:
 
         try:
             _append(menu, MF_GRAYED, 0, TITLE)
-            for index, title in enumerate(("Player", "Lyrics", "Audio Spectrum")):
-                item(title, f"goto_{index}", status.get("sub_view") == index)
+            if not status.get("player_only"):
+                for index, title in enumerate(("Player", "Lyrics", "Audio Spectrum")):
+                    item(title, f"goto_{index}", status.get("sub_view") == index)
             _append(menu, MF_SEPARATOR, 0, None)
             item("Play / Pause", "media_play_pause")
             item("Next Track", "media_next")
             item("Previous Track", "media_prev")
+            shuf_flags = MF_CHECKED if status.get("is_shuffle") else 0
+            if not status.get("shuffle_enabled", False):
+                shuf_flags |= MF_GRAYED
+            key = len(actions) + 1
+            actions[key] = "media_toggle_shuffle"
+            _checked(_append(menu, shuf_flags, key, "Toggle Shuffle"), "AppendMenuW")
             _append(menu, MF_SEPARATOR, 0, None)
             item("Brightness +10%", "brightness_up")
             item("Brightness -10%", "brightness_down")

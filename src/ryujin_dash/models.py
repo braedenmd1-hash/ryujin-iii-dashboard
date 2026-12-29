@@ -21,6 +21,9 @@ class MediaData:
     timeline_updated_at: float = 0.0
     playback_rate: float = 1.0
     is_live: bool = False
+    is_shuffle: bool = False
+    shuffle_enabled: bool = False
+    is_liked: bool = False
     art_hash: str = ""
     art_bytes: bytes = b""
     art_aspect: float = 1.0

@@ -309,6 +309,8 @@ class MonitorDisplayDriver(_TkBaseDisplayDriver):
             root.destroy()
 
         root.bind("<KeyPress>", _on_key)
+        if self.event_queue is not None:
+            root.bind("<MouseWheel>", lambda e: self.event_queue.put_nowait("sub_up" if e.delta > 0 else "sub_down"))
         root.protocol("WM_DELETE_WINDOW", _on_close)
 
         def _tick():
@@ -388,6 +390,8 @@ class DesktopWindowDriver(_TkBaseDisplayDriver):
             root.destroy()
 
         root.bind("<KeyPress>", _on_key)
+        if self.event_queue is not None:
+            root.bind("<MouseWheel>", lambda e: self.event_queue.put_nowait("sub_up" if e.delta > 0 else "sub_down"))
         root.protocol("WM_DELETE_WINDOW", _on_close)
 
         def _tick():

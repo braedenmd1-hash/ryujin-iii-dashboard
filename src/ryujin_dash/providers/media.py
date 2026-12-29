@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import queue
 import re
 import subprocess
 import threading
@@ -481,12 +482,16 @@ def _send_media_key(vk: int) -> None:
 class MediaProvider:
     """Live SMTC media metadata/cover art + WASAPI loopback FFT + endpoint volume."""
 
-    def __init__(self, poll_seconds: float = 0.5, media_cfg: dict | None = None) -> None:
+    def __init__(self, poll_seconds: float = 0.16, media_cfg: dict | None = None,
+                 events: queue.Queue[str] | None = None) -> None:
         media_cfg = media_cfg or {}
-        self._priority_apps = [str(x).strip().lower() for x in (media_cfg.get("priority_apps") or []) if str(x).strip()]
         self._ignore_apps = [str(x).strip().lower() for x in (media_cfg.get("ignore_apps") or []) if str(x).strip()]
         self._ignore_browser_short_clips_s = max(0.0, float(media_cfg.get("ignore_browser_short_clips_seconds", 45.0)))
-        self.poll_seconds = max(0.25, float(poll_seconds))
+        self.poll_seconds = max(0.1, float(poll_seconds))
+        self._events = events
+        self._spotify_controls = (0, {})
+        self._refresh = threading.Event()
+        self._button_thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._cmd_lock = threading.Lock()
         self._stop = threading.Event()
@@ -499,7 +504,7 @@ class MediaProvider:
         self._cached_art_hash = ""
         self._cached_aspect = 1.0
         self._cached_palette = self._data.palette
-        self._lyrics = LyricsProvider()
+        self._lyrics = None if media_cfg.get("player_only") else LyricsProvider()
         self._default_device_name = self._query_default_device_name()
 
     def _query_default_device_name(self) -> str:
@@ -526,7 +531,7 @@ class MediaProvider:
                 pos = max(0.0, min(d.duration_s, d.position_s + elapsed * max(0.25, d.playback_rate)))
             lyrics_status = d.lyrics_status
             lyrics_lines = d.lyrics_lines
-            if d.active and d.media_kind == "music" and d.title:
+            if self._lyrics is not None and d.active and d.media_kind == "music" and d.title:
                 p_status, p_lines = self._lyrics.peek(d.artist, d.title)
                 if p_status != "idle":
                     lyrics_status = p_status
@@ -546,6 +551,9 @@ class MediaProvider:
                 timeline_updated_at=d.timeline_updated_at,
                 playback_rate=d.playback_rate,
                 is_live=d.is_live,
+                is_shuffle=d.is_shuffle,
+                shuffle_enabled=d.shuffle_enabled,
+                is_liked=d.is_liked,
                 art_hash=d.art_hash,
                 art_bytes=d.art_bytes,
                 art_aspect=d.art_aspect,
@@ -569,17 +577,50 @@ class MediaProvider:
             self._stop.clear()
             self._smtc_thread = threading.Thread(target=self._run_smtc, name="SmtcProvider", daemon=True)
             self._smtc_thread.start()
+        if self._events is not None and not (self._button_thread and self._button_thread.is_alive()):
+            self._button_thread = threading.Thread(target=self._watch_buttons, name="SpotifyButtons", daemon=True)
+            self._button_thread.start()
         if not self._audio_thread or not self._audio_thread.is_alive():
             self._audio_thread = threading.Thread(target=self._run_wasapi, name="WasapiLoopback", daemon=True)
             self._audio_thread.start()
 
     def stop(self) -> None:
         self._stop.set()
+        self._refresh.set()
+        if self._button_thread:
+            self._button_thread.join(timeout=1.0)
         self._kill_bridge()
         if self._smtc_thread:
             self._smtc_thread.join(timeout=2.0)
         if self._audio_thread:
             self._audio_thread.join(timeout=2.0)
+
+    def _watch_buttons(self) -> None:
+        """Mirror presses only inside the foreground Spotify playback bar. Never replay clicks."""
+        user = ctypes.WinDLL("user32")
+        user.GetForegroundWindow.restype = wintypes.HWND
+        user.GetAsyncKeyState.restype = ctypes.c_short
+        point = wintypes.POINT()
+        primary = 2 if user.GetSystemMetrics(23) else 1  # SM_SWAPBUTTON
+        held = False
+        while not self._stop.is_set():
+            hwnd, buttons = self._spotify_controls
+            if not buttons or not hwnd or user.GetForegroundWindow() != hwnd:
+                held = False
+                self._stop.wait(0.04 if buttons else 0.15)
+                continue
+            down = bool(user.GetAsyncKeyState(primary) & 0x8000)
+            if down and not held and user.GetPhysicalCursorPos(byref(point)):
+                self._button_press(buttons, point.x, point.y)
+            held = down
+            self._stop.wait(0.012)
+
+    def _button_press(self, buttons, x, y) -> None:
+        for name, (left, top, right, bottom) in buttons.items():
+            if left <= x < right and top <= y < bottom:
+                self._events.put_nowait("spotify_press_" + name)
+                self._refresh.set()
+                break
 
     def toggle_play_pause(self) -> None:
         threading.Thread(target=self._send_transport, args=("play_pause", VK_MEDIA_PLAY_PAUSE), daemon=True).start()
@@ -590,18 +631,22 @@ class MediaProvider:
     def skip_prev(self) -> None:
         threading.Thread(target=self._send_transport, args=("prev", VK_MEDIA_PREV_TRACK), daemon=True).start()
 
+    def toggle_shuffle(self) -> None:
+        threading.Thread(target=self._send_transport, args=("toggle_shuffle", 0), daemon=True).start()
+
     def _send_transport(self, cmd: str, fallback_vk: int) -> None:
         resp = self._bridge_cmd(cmd)
-        if not resp or not resp.get("ok"):
+        if fallback_vk and (not resp or not resp.get("ok")):
             _send_media_key(fallback_vk)
+        self._refresh.set()
 
     def _start_bridge(self) -> bool:
         self._kill_bridge()
         try:
             creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             env = os.environ.copy()
-            env["RYUJIN_MEDIA_PRIORITY_APPS"] = ",".join(self._priority_apps)
             env["RYUJIN_MEDIA_IGNORE_APPS"] = ",".join(self._ignore_apps)
+            env["RYUJIN_SHORT_CLIP_SECONDS"] = str(self._ignore_browser_short_clips_s)
             self._proc = subprocess.Popen(
                 [
                     "powershell.exe",
@@ -671,11 +716,10 @@ class MediaProvider:
 
     def poll_smtc_once(self) -> None:
         resp = self._bridge_cmd("poll")
+        self._spotify_controls = ((resp.get("spotify_hwnd"), resp.get("spotify_buttons") or {})
+                                  if resp and resp.get("active") else (0, {}))
         now = time.time()
         if not resp or not resp.get("active"):
-            if self._spotify is not None:
-                self._spotify.set_spotify_active(False)
-            self._last_spotify_track = ("", "")
             self._cached_art_key = ""
             self._cached_art_bytes = b""
             self._cached_art_hash = ""
@@ -695,6 +739,13 @@ class MediaProvider:
                 d.position_s = 0.0
                 d.duration_s = 0.0
                 d.is_live = False
+                d.art_bytes = b""
+                d.art_hash = ""
+                d.art_aspect = 1.0
+                d.palette = self._cached_palette
+                d.is_shuffle = False
+                d.shuffle_enabled = False
+                d.is_liked = False
                 d.audio_device = self._default_device_name
                 d.lyrics_lines = []
                 d.lyrics_status = "idle"
@@ -760,7 +811,7 @@ class MediaProvider:
         if self._should_ignore_session(app_id, app_name, dur_s, is_live):
             active = is_playing = False
             pb_status = "Closed"
-        if active and kind == "music" and title:
+        if self._lyrics is not None and active and kind == "music" and title:
             l_status, l_lines = self._lyrics.request(artist, title, album, dur_s)
         else:
             l_status, l_lines = ("none" if active else "idle"), []
@@ -781,6 +832,9 @@ class MediaProvider:
             d.timeline_updated_at = tl_ts
             d.playback_rate = rate
             d.is_live = is_live
+            d.is_shuffle = bool(resp.get("is_shuffle")) if active else False
+            d.shuffle_enabled = bool(resp.get("shuffle_enabled")) if active else False
+            d.is_liked = bool(resp.get("is_liked")) if active else False
             d.art_hash = self._cached_art_hash
             d.art_bytes = self._cached_art_bytes
             d.art_aspect = self._cached_aspect
@@ -793,8 +847,14 @@ class MediaProvider:
 
     def _run_smtc(self) -> None:
         while not self._stop.is_set():
-            self.poll_smtc_once()
-            self._stop.wait(timeout=self.poll_seconds)
+            self._refresh.clear()
+            started = time.monotonic()
+            try:
+                self.poll_smtc_once()
+            except Exception:
+                log.exception("Media poll failed, retrying on the next interval")
+            delay = self.poll_seconds if self._spotify_controls[0] else max(self.poll_seconds, 0.25)
+            self._refresh.wait(max(0.04, delay - (time.monotonic() - started)))
 
     def _run_wasapi(self) -> None:
         """Pure Win32 COM WASAPI loopback FFT + endpoint volume monitor."""

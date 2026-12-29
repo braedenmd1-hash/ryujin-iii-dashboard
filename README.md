@@ -29,10 +29,12 @@ Built specifically for compact external screens — no heavy browser engine, no 
 - **White-core anti-bounce & white-noise immunity** — Peak-hold asymmetric damping keeps the white inner core calm between periodic beats, while 12-band Wiener spectral flatness prevents random jumps during continuous white/pink noise.
 - **Background-faithful pointer & 35+ curated color combos** — Samples the visible 4:3 backdrop window matching the player scrim (ignoring tiny corner logos and off-screen 16:9 sidebars). Preserves pearl platinum for B&W covers, warm champagne for sepia, honors genuine dual-tone covers up to `180°` (like Blue + Gold), and maps single-hue covers across 8 harmonic families with zero neon-green leaks.
 - **Universal Windows media support (SMTC)** — Works automatically with Spotify, YouTube, Apple Music, Audiobooks/Podcasts (`1.5×`, `HH:MM:SS`), Video (`16:9`), and Live streams.
+- **Paused shows stay on screen.** Playing videos take precedence over paused videos, followed by music. Stop or close the show to return to music. For browsers that report video as music, sessions of at least ten minutes count as video.
+- **Like and Shuffle indicators.** The check mirrors Spotify’s saved indicator, which can also mean the track is in another playlist. A dot appears under Shuffle when it is active. The dashboard reads Windows shuffle status and checks the English Spotify desktop playback bar when accessible. While Spotify is in front, the dashboard checks pointer presses against those five buttons locally to animate the matching control. It never replays the click. Windows must expose shuffle control for the tray toggle to work.
 - **Built-in burn-in protection & tray controls** — Centered 1 px edge-replicated pixel shift + zero-dependency Win32 system tray icon.
 
 <p align="center">
-  <img src="docs/assets/hero_showcase.png" alt="Six album-art color harmonies on the audio player" width="100%">
+  <img src="docs/assets/hero_showcase.png" alt="Starboy, Midnight City, Birds of a Feather, Dreams, Do I Wanna Know? and Kill Bill on the dashboard" width="100%">
 </p>
 
 ---
@@ -42,7 +44,7 @@ Built specifically for compact external screens — no heavy browser engine, no 
 Switch views anytime with global hotkeys or the system tray icon:
 
 <p align="center">
-  <img src="docs/assets/player_views.png" alt="Player, Synced Lyrics, and 12-band Audio Spectrum views" width="100%">
+  <img src="docs/assets/player_views.png" alt="M83’s Midnight City in the player, lyrics and spectrum views" width="100%">
 </p>
 
 | View | Shortcut | What It Shows |
@@ -51,7 +53,7 @@ Switch views anytime with global hotkeys or the system tray icon:
 | **Lyrics** | `Ctrl + Alt + 2` | Synced scrolling lyrics over the dimmed ambient cover |
 | **Audio Spectrum** | `Ctrl + Alt + 3` | Live 12-band WASAPI loopback spectrum meter with output device & volume |
 
-When nothing is playing, it settles cleanly into a minimal matte **`NO MEDIA`** sine-wave standby screen.
+When no media session is open, it settles cleanly into a minimal matte **`NO MEDIA`** sine-wave standby screen.
 
 ---
 
@@ -137,7 +139,7 @@ Works anywhere in Windows (and with bare keys when `--preview` or `--display win
 Generated automatically by `Install-Setup.bat` (or copy `config.example.json` → `config.json`):
 - `display` — `type` (`ryujin_iii` | `monitor` | `turing` | `web` | `window`), `vid`/`pid`, `monitor_index`, `fit_mode`, `serial_port`, `turing_rev`, `web_host`, `web_port`, `window_scale`, `always_on_top`, `target_fps`, `brightness`, `orientation`
 - `burn_in_protection` — `enabled`, `max_shift_px`, `interval_seconds`
-- `media` — `smooth_seek`, `priority_apps`, `ignore_apps`, `ignore_browser_short_clips_seconds`
+- `media` — `smooth_seek`, `ignore_apps`, `ignore_browser_short_clips_seconds`
 - `hotkeys` — customize modifier and every shortcut key
 
 ---
